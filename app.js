@@ -40,6 +40,23 @@ const mIdx = s => { const [y, m] = s.split('-').map(Number); return y * 12 + m -
 const fromIdx = i => `${Math.floor(i / 12)}-${pad2(i % 12 + 1)}`;
 const isDue = (r, month) => { const d = mIdx(month) - mIdx(r.start); return d >= 0 && d % r.every === 0; };
 const nextDue = (r, from = ym()) => { for (let i = mIdx(from); i < mIdx(from) + 13; i++) if (isDue(r, fromIdx(i))) return fromIdx(i); return r.start; };
+/* Charges hebdomadaires {unit: 'week', wday (0 = dimanche), from "AAAA-MM-JJ"} : une échéance par passage,
+   clé "AAAA-MM-JJ". Un mois en compte 4 ou 5 selon le calendrier. Les autres : une échéance par mois, clé "AAAA-MM". */
+const isWeekly = r => r.unit === 'week';
+const ymdKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const keyDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+function occ(r, month) {
+  if (!isWeekly(r)) return isDue(r, month) ? [month] : [];
+  const [y, m] = month.split('-').map(Number), out = [];
+  const first = new Date(y, m - 1, 1), d = 1 + (r.wday - first.getDay() + 7) % 7;
+  for (let day = d; day <= new Date(y, m, 0).getDate(); day += 7) {
+    const k = `${month}-${pad2(day)}`;
+    if (k >= r.from) out.push(k);
+  }
+  return out;
+}
+const WDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const dayShort = k => new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(keyDate(k));
 const monthName = (s, opts = { month: 'long' }) => { const [y, m] = s.split('-').map(Number); return new Intl.DateTimeFormat('fr-FR', opts).format(new Date(y, m - 1, 1)); };
 
 /* Charges dues pas encore passées : ce mois-ci, et celles du mois dernier jamais pointées */
@@ -47,8 +64,9 @@ function dueUnpaid() {
   const cur = ym(), prev = fromIdx(mIdx(cur) - 1), out = [];
   for (const r of state.rec) {
     for (const month of [prev, cur]) {
-      if (month === prev && mIdx(r.created) > mIdx(prev)) continue;
-      if (isDue(r, month) && !r.paid?.[month]) out.push({ r, month, late: month !== cur, amount: amt(r, month), estimated: isEstimate(r, month) });
+      if (month === prev && !isWeekly(r) && mIdx(r.created) > mIdx(prev)) continue;
+      for (const k of occ(r, month))
+        if (!r.paid?.[k]) out.push({ r, month: k, late: month !== cur, amount: amt(r, k), estimated: isEstimate(r, k) });
     }
   }
   return out;
@@ -400,9 +418,12 @@ function renderList() {
   }
 }
 
+/* Nombre de passages d'une charge hebdo dans le mois, sans tenir compte de sa date de création */
+const weeksIn = (r, month) => occ({ ...r, from: '' }, month).length;
 const EVERY = { 1: 'Tous les mois', 2: 'Tous les 2 mois', 3: 'Tous les trimestres', 6: 'Tous les 6 mois', 12: 'Tous les ans' };
 function renderRec() {
-  const monthly = state.rec.filter(r => r.amount < 0).reduce((a, r) => a + r.amount / r.every, 0);
+  const monthly = state.rec.filter(r => r.amount < 0)
+    .reduce((a, r) => a + (isWeekly(r) ? r.amount * weeksIn(r, ym()) : r.amount / r.every), 0);
   $('#recMonthly').textContent = fmt(-Math.round(monthly));
   $('#recLeft').textContent = fmt(-dueSum(r => r.amount < 0));
   $('#recEmpty').hidden = state.rec.length > 0;
@@ -410,7 +431,8 @@ function renderRec() {
 
   /* Ce mois-ci : à passer / passées */
   const cur = ym(), rows = dueUnpaid();
-  for (const r of state.rec) if (isDue(r, cur) && r.paid?.[cur]) rows.push({ r, month: cur, done: true, amount: amt(r, cur) });
+  for (const r of state.rec) for (const k of occ(r, cur)) if (r.paid?.[k]) rows.push({ r, month: k, done: true, amount: amt(r, k) });
+  rows.sort((a, b) => !!a.done - !!b.done || (a.month.length > 7) - (b.month.length > 7) || a.month.localeCompare(b.month));
   const mu = $('#recMonth'); mu.innerHTML = '';
   $('#recMonthBlock').hidden = !rows.length;
   for (const o of rows) {
@@ -418,7 +440,7 @@ function renderRec() {
     li.innerHTML = `
       <div class="tx-main">
         <div class="tx-title">${esc(o.r.name)}</div>
-        <div class="tx-meta">${o.done ? 'passée ✓' : o.late ? `<span class="pending">de ${monthName(o.month)}, pas encore passée</span>` : '<span class="pending">à passer</span>'}${o.r.variable && !o.done ? ` · <button type="button" class="link inline-link">${o.estimated ? 'estimé, saisir le montant' : 'modifier le montant'}</button>` : ''}</div>
+        <div class="tx-meta">${isWeekly(o.r) ? dayShort(o.month) + ' · ' : ''}${o.done ? 'passée ✓' : o.late ? `<span class="pending">${isWeekly(o.r) ? 'pas encore passée' : `de ${monthName(o.month)}, pas encore passée`}</span>` : '<span class="pending">à passer</span>'}${o.r.variable && !o.done ? ` · <button type="button" class="link inline-link">${o.estimated ? 'estimé, saisir le montant' : 'modifier le montant'}</button>` : ''}</div>
       </div>
       <span class="tx-amt ${o.r.amount > 0 ? 'in' : ''}">${o.r.amount > 0 ? '+' : ''}${fmt(o.done ? amt(o.r, o.month) : o.amount)}</span>
       <button type="button" class="chip ${o.done ? 'on' : ''}" aria-pressed="${!!o.done}">${o.done ? 'Annuler' : 'Passée'}</button>`;
@@ -437,6 +459,10 @@ function renderRec() {
     const nd = nextDue(r);
     let when = r.every === 1 ? 'Tous les mois'
       : `${EVERY[r.every]} · ${nd === cur ? 'ce mois-ci' : 'prochaine : ' + monthName(nd, { month: 'long', year: 'numeric' })}`;
+    if (isWeekly(r)) {
+      const nm = fromIdx(mIdx(cur) + 1), n = weeksIn(r, cur), n2 = weeksIn(r, nm);
+      when = `Chaque ${WDAYS[r.wday]} · ${n} fois en ${monthName(cur)} (${fmt(r.amount * n)})${n2 !== n ? `, ${n2} en ${monthName(nm)}` : ''}`;
+    }
     if (r.variable) {
       const nm = fromIdx(mIdx(cur) + 1);
       when = `Montant variable · ${monthName(nm)} : ${r.amounts?.[nm] != null ? fmt(r.amounts[nm]) : 'à saisir'}`;
@@ -447,7 +473,7 @@ function renderRec() {
         <div class="tx-title">${esc(r.name)}</div>
         <div class="tx-meta">${when}</div>
       </div>
-      <span class="tx-amt ${r.amount > 0 ? 'in' : ''}">${r.amount > 0 ? '+' : ''}${fmt(amt(r, cur))}</span>
+      <span class="tx-amt ${r.amount > 0 ? 'in' : ''}">${r.amount > 0 ? '+' : ''}${fmt(amt(r, cur))}${isWeekly(r) ? '<small class="muted"> /sem.</small>' : ''}</span>
       <span class="tx-icon" aria-hidden="true">›</span></button>`;
     li.firstElementChild.onclick = () => openRec(r);
     ul.append(li);
@@ -459,15 +485,18 @@ function setRecKind(k) {
   recKind = k;
   document.querySelectorAll('[data-rkind]').forEach(b => { const on = b.dataset.rkind === k; b.classList.toggle('active', on); b.setAttribute('aria-checked', on); });
   $('#recCatField').hidden = k === 'in';
-  $('#recVariableField').hidden = k !== 'in';
+  $('#recVariableField').hidden = k !== 'in' || $('#recEvery').value === 'w';
   $('#recAmountLabel').textContent = k === 'in' && $('#recVariable').checked ? 'Montant habituel (sert d\'estimation)' : 'Montant';
 }
 function updateRecForm() {
-  const every = Number($('#recEvery').value);
-  $('#recStartField').hidden = every === 1;
-  const month = every === 1 ? ym() : $('#recStart').value;
-  /* « déjà passée » n'a de sens qu'à la création, si elle est due ce mois-ci */
-  $('#recPaidField').hidden = !!recEditing || month !== ym();
+  const weekly = $('#recEvery').value === 'w', every = Number($('#recEvery').value);
+  $('#recStartField').hidden = weekly || every === 1;
+  $('#recWdayField').hidden = !weekly;
+  $('#recVariableField').hidden = recKind !== 'in' || weekly;
+  const month = weekly || every === 1 ? ym() : $('#recStart').value;
+  /* « déjà passée » n'a de sens qu'à la création, si elle est due ce mois-ci (aujourd'hui pour l'hebdo) */
+  $('#recPaidText').textContent = weekly ? 'Déjà passée aujourd\'hui sur mon compte' : 'Déjà passée ce mois-ci sur mon compte';
+  $('#recPaidField').hidden = !!recEditing || month !== ym() || (weekly && Number($('#recWday').value) !== new Date().getDay());
 }
 function openRec(r) {
   recEditing = r || null;
@@ -477,8 +506,9 @@ function openRec(r) {
   $('#recName').value = r?.name || '';
   $('#recAmount').value = r ? (Math.abs(r.amount) / 100).toFixed(2).replace('.', ',') : '';
   $('#recCat').value = r && r.amount < 0 ? r.cat : (state.cats.includes('Factures') ? 'Factures' : state.cats[0]);
-  $('#recEvery').value = String(r?.every || 1);
-  $('#recStart').value = r ? nextDue(r) : ym();
+  $('#recEvery').value = r && isWeekly(r) ? 'w' : String(r?.every || 1);
+  $('#recWday').value = String(r && isWeekly(r) ? r.wday : new Date().getDay());
+  $('#recStart').value = r && !isWeekly(r) ? nextDue(r) : ym();
   $('#recStart').min = ym();
   $('#recPaid').checked = false;
   $('#recVariable').checked = !!r?.variable;
@@ -491,17 +521,22 @@ function openRec(r) {
 function saveRec() {
   const cents = parseAmount($('#recAmount').value);
   const name = $('#recName').value.trim();
-  const every = Number($('#recEvery').value);
-  const start = every === 1 ? (recEditing?.start || ym()) : $('#recStart').value;
+  const weekly = $('#recEvery').value === 'w', every = weekly ? 1 : Number($('#recEvery').value);
+  const start = weekly || every === 1 ? (recEditing?.start || ym()) : $('#recStart').value;
   if (!cents || cents < 0 || !name || !/^\d{4}-\d{2}$/.test(start)) return toast('Vérifie le nom, le montant et le mois');
   const data = { name, amount: recKind === 'out' ? -cents : cents, cat: recKind === 'out' ? $('#recCat').value : 'Rentrée', every, start,
-    variable: recKind === 'in' && $('#recVariable').checked };
+    variable: !weekly && recKind === 'in' && $('#recVariable').checked };
+  if (weekly) {
+    data.unit = 'week'; data.wday = Number($('#recWday').value);
+    /* comptée à partir d'aujourd'hui ; garde la date de départ si on ne change pas le jour */
+    data.from = recEditing && isWeekly(recEditing) && recEditing.wday === data.wday ? recEditing.from : ymdKey(new Date());
+  } else data.unit = 'month';
   if (recEditing) Object.assign(recEditing, data);
   else {
     const r = { id: uid(), created: ym(), paid: {}, amounts: {}, ...data };
     state.rec.push(r);
     /* déjà prélevée et déjà comprise dans le solde banque saisi */
-    if (!$('#recPaidField').hidden && $('#recPaid').checked) markPaid(r, ym(), true);
+    if (!$('#recPaidField').hidden && $('#recPaid').checked) markPaid(r, weekly ? ymdKey(new Date()) : ym(), true);
   }
   save(); render();
   toast(recEditing ? 'Modifié ✓' : 'Charge fixe ajoutée ✓');
@@ -782,7 +817,7 @@ function openReconcile() {
   for (const t of pend) row(t.id, `${dFmt.format(new Date(t.date))} · ${esc(t.note || t.cat)}`, t.amount);
   if (due.length) {
     const h = document.createElement('li'); h.className = 'p-head'; h.textContent = 'Charges fixes pas encore passées'; ul.append(h);
-    for (const o of due) row(`rec:${o.r.id}:${o.month}`, `${esc(o.r.name)}${o.late ? ` (${monthName(o.month)})` : ''}`, o.amount);
+    for (const o of due) row(`rec:${o.r.id}:${o.month}`, `${esc(o.r.name)}${isWeekly(o.r) ? ` (${dayShort(o.month)})` : o.late ? ` (${monthName(o.month)})` : ''}`, o.amount);
   }
   updatePreview();
   $('#reconcile').showModal();
@@ -1049,6 +1084,7 @@ function init() {
   $('#statsNext').onclick = () => { if (stats.offset < 0) { stats.offset++; renderStats(); } };
   $('#statsFixed').onchange = renderStats;
   $('#recEvery').onchange = updateRecForm;
+  $('#recWday').onchange = updateRecForm;
   $('#recVariable').onchange = () => setRecKind(recKind);
   $('#salaryBannerBtn').onclick = () => openSalary(reminderTarget());
   $('#savingsChip').onclick = openSavings;

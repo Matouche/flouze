@@ -113,7 +113,7 @@
       <div><span class="muted">Charges fixes / mois</span><strong id="recMonthly">0 €</strong></div>
       <div><span class="muted">Encore à passer ce mois</span><strong id="recLeft">0 €</strong></div>
     </div>
-    <p class="muted small">Abonnements, électricité, loyer, salaire… Pas besoin de date : chaque charge est comptée dans son mois et retirée de ce qu'il te restera, jusqu'à ce que tu la marques « passée ».</p>
+    <p class="muted small">Abonnements, électricité, loyer, salaire… Pas besoin de date : chaque charge est comptée dans son mois (une dépense hebdo, autant de fois qu'il y a de semaines dans le mois) et retirée de ce qu'il te restera, jusqu'à ce que tu la marques « passée ».</p>
     <div id="recMonthBlock" hidden>
       <h3 class="tx-day" id="recMonthTitle">Ce mois-ci</h3>
       <ul class="tx-list" id="recMonth"></ul>
@@ -223,6 +223,7 @@
     </label>
     <label class="field">Fréquence
       <select id="recEvery">
+        <option value="w">Toutes les semaines</option>
         <option value="1">Tous les mois</option>
         <option value="2">Tous les 2 mois</option>
         <option value="3">Tous les trimestres</option>
@@ -230,12 +231,18 @@
         <option value="12">Tous les ans</option>
       </select>
     </label>
+    <label class="field" id="recWdayField" hidden>Jour
+      <select id="recWday">
+        <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option>
+        <option value="4">Jeudi</option><option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>
+      </select>
+    </label>
     <label class="field" id="recStartField" hidden>Prochain mois concerné
       <input id="recStart" type="month">
     </label>
     <label class="check" id="recPaidField">
       <input type="checkbox" id="recPaid">
-      <span>Déjà passée ce mois-ci sur mon compte</span>
+      <span id="recPaidText">Déjà passée ce mois-ci sur mon compte</span>
     </label>
     <div class="row">
       <button type="button" class="secondary" id="recCancel">Annuler</button>
