@@ -66,7 +66,7 @@ function dueUnpaid() {
     for (const month of [prev, cur]) {
       if (month === prev && !isWeekly(r) && mIdx(r.created) > mIdx(prev)) continue;
       for (const k of occ(r, month))
-        if (!r.paid?.[k]) out.push({ r, month: k, late: month !== cur, amount: amt(r, k), estimated: isEstimate(r, k) });
+        if (!r.paid?.[k] && !r.skip?.[k]) out.push({ r, month: k, late: month !== cur, amount: amt(r, k), estimated: isEstimate(r, k) });
     }
   }
   return out;
@@ -419,6 +419,10 @@ function renderList() {
       <button type="button" class="tx-del" aria-label="Supprimer">✕</button>`;
     li.querySelector('.tx-del').onclick = () => removeTx(t.id);
     li.querySelector('.tx-main').onclick = () => openTx(t);
+    onLongPress(li, () => ({ title: `${t.note || (t.amount > 0 ? 'Rentrée' : t.cat)} · ${fmt(t.amount)}`, items: [
+      { label: 'Modifier', run: () => openTx(t) },
+      { label: 'Supprimer', danger: true, run: () => removeTx(t.id) },
+    ] }));
     li.querySelector('.tx-main').onkeydown = e => { if (e.key === 'Enter') openTx(t); };
     list.append(li);
   }
@@ -437,25 +441,38 @@ function renderRec() {
 
   /* Ce mois-ci : à passer / passées */
   const cur = ym(), rows = dueUnpaid();
-  for (const r of state.rec) for (const k of occ(r, cur)) if (r.paid?.[k]) rows.push({ r, month: k, done: true, amount: amt(r, k) });
+  for (const r of state.rec) for (const k of occ(r, cur)) {
+    if (r.paid?.[k]) rows.push({ r, month: k, done: true, amount: amt(r, k) });
+    else if (r.skip?.[k]) rows.push({ r, month: k, done: true, skipped: true, amount: amt(r, k) });
+  }
   rows.sort((a, b) => !!a.done - !!b.done || (a.month.length > 7) - (b.month.length > 7) || a.month.localeCompare(b.month));
   const mu = $('#recMonth'); mu.innerHTML = '';
   $('#recMonthBlock').hidden = !rows.length;
   for (const o of rows) {
     const li = document.createElement('li'); li.className = 'tx' + (o.done ? ' done' : '');
+    const when = isWeekly(o.r) ? `le ${dayShort(o.month)}` : o.late ? `en ${monthName(o.month)}` : 'ce mois-ci';
     li.innerHTML = `
       <div class="tx-main">
         <div class="tx-title">${esc(o.r.name)}</div>
-        <div class="tx-meta">${isWeekly(o.r) ? dayShort(o.month) + ' · ' : ''}${o.done ? 'passée ✓' : o.late ? `<span class="pending">${isWeekly(o.r) ? 'pas encore passée' : `de ${monthName(o.month)}, pas encore passée`}</span>` : '<span class="pending">à passer</span>'}${o.r.variable && !o.done ? ` · <button type="button" class="link inline-link">${o.estimated ? 'estimé, saisir le montant' : 'modifier le montant'}</button>` : ''}</div>
+        <div class="tx-meta">${isWeekly(o.r) ? dayShort(o.month) + ' · ' : ''}${o.skipped ? 'pas comptée cette fois' : o.done ? 'passée ✓' : o.late ? `<span class="pending">${isWeekly(o.r) ? 'pas encore passée' : `de ${monthName(o.month)}, pas encore passée`}</span>` : '<span class="pending">à passer</span>'}${o.r.variable && !o.done ? ` · <button type="button" class="link inline-link">${o.estimated ? 'estimé, saisir le montant' : 'modifier le montant'}</button>` : ''}</div>
       </div>
       <span class="tx-amt ${o.r.amount > 0 ? 'in' : ''}">${o.r.amount > 0 ? '+' : ''}${fmt(o.done ? amt(o.r, o.month) : o.amount)}</span>
-      <button type="button" class="chip ${o.done ? 'on' : ''}" aria-pressed="${!!o.done}">${o.done ? 'Annuler' : 'Passée'}</button>`;
+      <button type="button" class="chip ${o.done ? 'on' : ''}" aria-pressed="${!!o.done}">${o.skipped ? 'Rétablir' : o.done ? 'Annuler' : 'Passée'}</button>`;
     li.querySelector('.inline-link')?.addEventListener('click', () => openSalary(o.month));
     li.querySelector('.chip').onclick = () => {
+      if (o.skipped) { delete o.r.skip[o.month]; save(); render(); return; }
       if (o.done) { unmarkPaid(o.r, o.month); save(); render(); return; }
       markPaid(o.r, o.month, false); save(); render();
       toast(`${o.r.name} : passée ✓`, () => { unmarkPaid(o.r, o.month); save(); render(); });
     };
+    onLongPress(li, () => ({ title: o.r.name, items: [
+      o.skipped ? { label: 'Compter à nouveau', run: () => { delete o.r.skip[o.month]; save(); render(); } }
+        : o.done ? { label: 'Annuler « passée »', run: () => { unmarkPaid(o.r, o.month); save(); render(); } }
+        : { label: 'Marquer passée', run: () => { markPaid(o.r, o.month, false); save(); render(); } },
+      !o.done && { label: `Ne pas compter cette fois`, hint: `Seulement ${when} : les autres restent prévues`, run: () => skipOcc(o.r, o.month) },
+      { label: 'Modifier la charge fixe', run: () => openRec(o.r) },
+      { label: 'Supprimer la charge fixe', hint: 'Plus jamais comptée', danger: true, run: () => removeRec(o.r) },
+    ] }));
     mu.append(li);
   }
 
@@ -482,6 +499,10 @@ function renderRec() {
       <span class="tx-amt ${r.amount > 0 ? 'in' : ''}">${r.amount > 0 ? '+' : ''}${fmt(amt(r, cur))}${isWeekly(r) ? '<small class="muted"> /sem.</small>' : ''}</span>
       <span class="tx-icon" aria-hidden="true">›</span></button>`;
     li.firstElementChild.onclick = () => openRec(r);
+    onLongPress(li.firstElementChild, () => ({ title: r.name, items: [
+      { label: 'Modifier', run: () => openRec(r) },
+      { label: 'Supprimer la charge fixe', hint: 'Plus jamais comptée', danger: true, run: () => removeRec(r) },
+    ] }));
     ul.append(li);
   }
 }
@@ -609,6 +630,15 @@ function calendarLink() {
 }
 const ymd8 = d => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
 
+function skipOcc(r, k) {
+  (r.skip ||= {})[k] = true; save(); render();
+  toast(`${r.name} : pas comptée ${isWeekly(r) ? 'le ' + dayShort(k) : 'cette fois'}`, () => { delete r.skip[k]; save(); render(); });
+}
+function removeRec(r) {
+  const i = state.rec.indexOf(r); if (i < 0) return;
+  state.rec.splice(i, 1); save(); render();
+  toast(`« ${r.name} » supprimée`, () => { state.rec.splice(i, 0, r); save(); render(); });
+}
 function deleteRec() {
   const r = recEditing; if (!r) return;
   if (!confirm(`Supprimer « ${r.name} » ? Les prélèvements déjà passés restent dans l'historique.`)) return;
@@ -750,6 +780,29 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 
 /* ---------- Toast avec annulation ---------- */
 let toastTimer;
+/* Appui long (~½ s) : petit menu d'actions. Un léger déplacement (défilement) annule. */
+function onLongPress(el, getMenu) {
+  let timer = 0, x = 0, y = 0, fired = false;
+  const open = () => { if (fired) return; fired = true; clearTimeout(timer); navigator.vibrate?.(15); openMenu(getMenu()); };
+  el.addEventListener('pointerdown', e => { fired = false; x = e.clientX; y = e.clientY; clearTimeout(timer); timer = setTimeout(open, 500); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => clearTimeout(timer));
+  el.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) clearTimeout(timer); });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); open(); });
+  /* le relâchement après un appui long ne doit pas aussi « cliquer » */
+  el.addEventListener('click', e => { if (fired) { e.stopPropagation(); e.preventDefault(); fired = false; } }, true);
+}
+function openMenu({ title, items }) {
+  const d = $('#menuDialog'); if (d.open) return;
+  $('#menuTitle').textContent = title;
+  const box = $('#menuItems'); box.innerHTML = '';
+  for (const it of items.filter(Boolean)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'menu-item' + (it.danger ? ' danger-text' : '');
+    b.innerHTML = `${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ''}`;
+    b.onclick = () => { d.close(); it.run(); };
+    box.append(b);
+  }
+  d.showModal();
+}
 function toast(msg, undo) {
   const t = $('#toast');
   t.innerHTML = ''; t.append(msg);
@@ -786,9 +839,12 @@ function addTx() {
 function removeTx(id, silent) {
   const i = state.tx.findIndex(t => t.id === id);
   if (i < 0) return;
-  const [t] = state.tx.splice(i, 1); const mv = undoTransfer(t); save(); render();
+  const [t] = state.tx.splice(i, 1); const mv = undoTransfer(t);
+  const r = t.recId && state.rec.find(r => r.id === t.recId && r.paid?.[t.recMonth] === t.id);
+  if (r) delete r.paid[t.recMonth];
+  save(); render();
   if (!silent) toast(mv ? 'Virement supprimé (épargne corrigée)' : 'Opération supprimée', () => {
-    state.tx.push(t);
+    state.tx.push(t); if (r) r.paid[t.recMonth] = t.id;
     if (mv) {
       state.savings.moves.push(mv); state.savings.balance -= t.amount;
       const g = (state.savings.goals || []).find(g => g.id === mv.goalId); if (g) g.saved -= t.amount;
@@ -1090,6 +1146,8 @@ function init() {
   $('#statsNext').onclick = () => { if (stats.offset < 0) { stats.offset++; renderStats(); } };
   $('#statsFixed').onchange = renderStats;
   $('#recEvery').onchange = updateRecForm;
+  $('#menuCancel').onclick = () => $('#menuDialog').close();
+  $('#menuDialog').onclick = e => { if (e.target === $('#menuDialog')) $('#menuDialog').close(); };
   $('#recWday').onchange = updateRecForm;
   $('#recVariable').onchange = () => setRecKind(recKind);
   $('#salaryBannerBtn').onclick = () => openSalary(reminderTarget());

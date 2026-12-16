@@ -257,3 +257,13 @@ main { padding-top: clamp(8px, 1.6dvh, 14px); }
 /* Quand un bandeau est affiché, l'en-tête se resserre pour garder « Enregistrer » à l'écran */
 .hero:has(.banner:not([hidden])) .hero-amount { font-size: clamp(26px, 4.4dvh, 36px); }
 .hero:has(.banner:not([hidden])) .hero-upcoming small { display: none; }
+
+/* Menu d'appui long */
+.menu-title { font-size: 16px; margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-items { display: grid; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
+.menu-item { border: 0; background: none; text-align: left; padding: 14px 16px; font-weight: 600; border-top: 1px solid var(--line); }
+.menu-item:first-child { border-top: 0; }
+.menu-item:active { background: var(--soft); }
+.menu-item small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.danger-text { color: var(--neg); }
+.tx, .tx-main { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="hero">
@@ -252,6 +252,15 @@
   </form>
 </dialog>
 
+<!-- MENU (appui long) -->
+<dialog id="menuDialog">
+  <div class="sheet">
+    <h2 id="menuTitle" class="menu-title"></h2>
+    <div id="menuItems" class="menu-items"></div>
+    <button type="button" class="secondary" id="menuCancel">Fermer</button>
+  </div>
+</dialog>
+
 <!-- SALAIRE VARIABLE -->
 <dialog id="salaryDialog">
   <form method="dialog" class="sheet">
@@ -373,6 +382,6 @@
   </div>
 </div>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
