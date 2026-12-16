@@ -219,3 +219,41 @@ h3.tx-day { font-weight: 600; }
 .lock-box { text-align: center; width: min(300px, 80vw); }
 .lock-icon { font-size: 44px; margin: 0; }
 .lock .primary { background: var(--hero-ink); color: var(--hero); }
+
+/* ---------- Écran de saisie : tout tient dans la hauteur de l'écran ----------
+   Les tailles suivent la hauteur disponible (dvh) ; sur un très petit écran,
+   « Enregistrer » reste collé au-dessus de la barre d'onglets. */
+:root { --tabs-h: calc(64px + env(safe-area-inset-bottom)); }
+body { padding-bottom: var(--tabs-h); }
+.tabs { height: var(--tabs-h); }
+.tab { padding: 6px 0 8px; }
+.hero { padding-top: calc(clamp(6px, 1.4dvh, 12px) + env(safe-area-inset-top)); padding-bottom: clamp(6px, 1.2dvh, 10px); }
+.hero-amount { font-size: clamp(28px, 5.2dvh, 40px); line-height: 1.15; }
+.hero-actions { margin-top: clamp(3px, .8dvh, 6px); }
+main { padding-top: clamp(8px, 1.6dvh, 14px); }
+#view-add .kind-btn { padding: clamp(5px, 1dvh, 8px); }
+#view-add .display { font-size: clamp(28px, 5.2dvh, 40px); line-height: 1.15; margin-top: clamp(2px, .6dvh, 4px); }
+#view-add .status-slot { min-height: clamp(16px, 2.6dvh, 22px); margin-bottom: clamp(2px, .6dvh, 6px); font-size: 14px; }
+#view-add .cat { padding: clamp(5px, .9dvh, 7px) 14px; }
+#view-add .cats { padding-bottom: clamp(4px, 1dvh, 8px); }
+#view-add .note { padding: clamp(7px, 1.2dvh, 10px) 14px; margin-bottom: clamp(6px, 1.2dvh, 10px); }
+#view-add .pad { gap: clamp(5px, .9dvh, 8px); }
+#view-add .pad button { height: clamp(38px, 6.4dvh, 52px); font-size: clamp(20px, 3.2dvh, 24px); }
+#save { position: sticky; bottom: calc(var(--tabs-h) + 8px); z-index: 5; margin-top: clamp(6px, 1.2dvh, 10px);
+  padding: clamp(11px, 1.8dvh, 14px); box-shadow: 0 0 0 6px var(--bg); }
+
+/* Dépense / Rentrée sur la même ligne que le montant */
+.entry-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kind-compact { flex: none; display: inline-grid; padding: 3px; }
+#view-add .kind-compact .kind-btn { padding: 6px 10px; font-size: 14px; }
+#view-add .entry-head .display { flex: 1; min-width: 0; text-align: right; margin: 0; white-space: nowrap;
+  font-size: min(clamp(28px, 5.2dvh, 40px), 8.4vw); }
+/* Bandeaux de rappel : dans l'en-tête, compacts */
+.hero .banner { background: rgb(255 255 255 / .14); border: 0; color: inherit; text-align: left;
+  margin: clamp(4px, .9dvh, 8px) 0 0; padding: 2px 4px 2px 12px; font-size: 13px; }
+.hero .banner .chip { background: var(--hero-ink, #fff); color: var(--hero, var(--accent)); border: 0; padding: 4px 10px; }
+.hero .banner-close { color: inherit; opacity: .8; }
+#view-add .pad button { height: clamp(36px, 5.7dvh, 52px); }
+/* Quand un bandeau est affiché, l'en-tête se resserre pour garder « Enregistrer » à l'écran */
+.hero:has(.banner:not([hidden])) .hero-amount { font-size: clamp(26px, 4.4dvh, 36px); }
+.hero:has(.banner:not([hidden])) .hero-upcoming small { display: none; }

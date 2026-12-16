@@ -20,9 +20,6 @@
     <button type="button" class="hero-pill" id="openReconcile">↻ Recaler</button>
     <button type="button" class="hero-pill" id="savingsChip">Épargne</button>
   </div>
-</header>
-
-<main>
   <div class="banner" id="salaryBanner" hidden>
     <span>📅 <span id="salaryBannerText"></span></span>
     <button type="button" class="chip" id="salaryBannerBtn">Saisir</button>
@@ -41,13 +38,19 @@
       <button type="button" class="banner-close" id="savingsBannerClose" aria-label="Pas ce mois-ci">✕</button>
     </span>
   </div>
+</header>
+
+<main>
+
   <!-- SAISIE -->
   <section class="view" id="view-add" aria-label="Nouvelle opération">
-    <div class="kind" role="radiogroup" aria-label="Type">
-      <button type="button" class="kind-btn active" data-kind="out" role="radio" aria-checked="true">Dépense</button>
-      <button type="button" class="kind-btn" data-kind="in" role="radio" aria-checked="false">Rentrée</button>
+    <div class="entry-head">
+      <div class="kind kind-compact" role="radiogroup" aria-label="Type">
+        <button type="button" class="kind-btn active" data-kind="out" role="radio" aria-checked="true">Dépense</button>
+        <button type="button" class="kind-btn" data-kind="in" role="radio" aria-checked="false">Rentrée</button>
+      </div>
+      <output class="display" id="display" aria-live="polite">0,00 €</output>
     </div>
-    <output class="display" id="display" aria-live="polite">0,00 €</output>
     <div class="status-slot"><p class="scan-status" id="scanStatus" aria-live="polite"></p><div class="toast" id="toast" role="status" hidden></div></div>
     <div class="cats" id="cats" role="radiogroup" aria-label="Catégorie"></div>
     <input class="note" id="note" type="text" placeholder="Note (facultatif)" maxlength="60" autocomplete="off">
