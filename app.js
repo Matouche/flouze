@@ -5,7 +5,7 @@ const KEY = 'budget.v1';
 const DEFAULT_CATS = ['Alimentation', 'Resto', 'Transport', 'Maison', 'Factures', 'Abonnements', 'Loisirs', 'Santé', 'Shopping', 'Autre'];
 const $ = s => document.querySelector(s);
 const eur = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-const fmt = c => eur.format(c / 100);
+const fmt = c => eur.format(c / 100 || 0);   // || 0 : évite « -0,00 € »
 
 let state = load();
 let entry = { cents: 0, kind: 'out', cat: null };
@@ -107,6 +107,12 @@ function unmarkPaid(r, month) {
 /* Ancien format (échéance à date fixe) -> format par mois */
 function migrate() {
   for (const r of state.rec || []) {
+    /* Charge enregistrée par l'ancien code avec « Toutes les semaines » (fréquence illisible) : on la passe en hebdo,
+       le jour d'aujourd'hui, à vérifier par l'utilisateur */
+    if (!isWeekly(r) && !Number.isFinite(r.every)) {
+      Object.assign(r, { every: 1, unit: 'week', wday: new Date().getDay(), from: ymdKey(new Date()), start: r.start || ym(), created: r.created || ym() });
+      r.paid ||= {};
+    }
     if (r.start) continue;
     r.start = (r.next || new Date().toISOString()).slice(0, 7); r.created = ym(); r.paid = {};
     delete r.next; delete r.day;
